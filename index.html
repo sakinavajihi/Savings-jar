@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our Love Jar 🫙</title>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<style>
+body{
+  font-family:'Poppins',sans-serif;
+  background:#fff5f7;
+  text-align:center;
+  padding:15px;
+  margin:0;
+}
+.card{
+  background:white;
+  border-radius:20px;
+  padding:15px;
+  margin:10px auto;
+  max-width:320px;
+  box-shadow:0 6px 15px rgba(0,0,0,.1);
+}
+input,button{
+  width:85%;
+  padding:10px;
+  margin:6px 0;
+  border-radius:12px;
+  border:1px solid #eee;
+  font-size:14px;
+}
+button{
+  background:#ff7a9c;
+  color:white;
+  border:none;
+  cursor:pointer;
+}
+button:hover{
+  opacity:0.9;
+}
+.jar{
+  width:100px;
+  height:150px;
+  border:3px solid #ff7a9c;
+  border-radius:0 0 25px 25px;
+  margin:10px auto;
+  position:relative;
+  overflow:hidden;
+}
+.fill{
+  position:absolute;
+  bottom:0;
+  width:100%;
+  height:0%;
+  background:linear-gradient(#ff7a9c,#ffd1dc);
+  transition:1s ease;
+}
+.progress{
+  background:#ffe1ea;
+  border-radius:15px;
+  overflow:hidden;
+  height:15px;
+}
+.progress div{
+  height:100%;
+  width:0%;
+  background:#ff7a9c;
+  transition:1s;
+}
+ul{text-align:left; padding-left:20px; max-height:120px; overflow-y:auto; margin:0;}
+h2{margin-bottom:10px;}
+</style>
+</head>
+
+<body>
+
+<h2>💖 Our Love Jar</h2>
+
+<!-- Name input card -->
+<div class="card" id="nameCard">
+  <input id="nameMe" placeholder="Your name">
+  <input id="nameHim" placeholder="Boyfriend's name">
+  <button id="startBtn">Start Together 💕</button>
+</div>
+
+<!-- Main app -->
+<div id="app" style="display:none">
+
+<!-- Savings Inputs -->
+<div class="card">
+<h3 id="meLabel"></h3>
+<input id="meAmt" type="number" placeholder="Add savings">
+<button id="meAddBtn">Add 💰</button>
+</div>
+
+<div class="card">
+<h3 id="himLabel"></h3>
+<input id="himAmt" type="number" placeholder="Add savings">
+<button id="himAddBtn">Add 💰</button>
+</div>
+
+<!-- Total Jar -->
+<div class="card">
+<h3>Total Savings</h3>
+<h1>₹<span id="total">0</span></h1>
+<div class="jar">
+  <div class="fill" id="jarFill"></div>
+</div>
+</div>
+
+<!-- Yearly Goal -->
+<div class="card">
+<h3>Yearly Goal</h3>
+<input id="goalInput" placeholder="Enter yearly goal">
+<button id="setGoalBtn">Set Goal 🎯</button>
+<p>₹<span id="remaining">0</span> left</p>
+<div class="progress"><div id="bar"></div></div>
+</div>
+
+<!-- History -->
+<div class="card">
+<h3>History</h3>
+<ul id="history"></ul>
+</div>
+
+<!-- Reset Button -->
+<div class="card">
+  <button id="resetBtn" style="background:#ffa1b0;">Reset Everything 🔄</button>
+</div>
+
+</div>
+
+<audio id="coin" src="sounds/drop-coin-384921.mp3"></audio>
+
+<script>
+// Firebase config
+const firebaseConfig={
+  apiKey:"AIzaSyAGn7mqcCE0rjxrXQLUph0kBHiJMehHoWo",
+  authDomain:"oursavingsjar.firebaseapp.com",
+  databaseURL:"https://oursavingsjar-default-rtdb.firebaseio.com",
+  projectId: "oursavingsjar",
+  storageBucket: "oursavingsjar.appspot.com",
+  messagingSenderId: "432926531914",
+  appId: "1:43292653192de1d3fff6acc971da1b3"
+};
+
+firebase.initializeApp(firebaseConfig);
+firebase.auth().signInAnonymously();
+const db=firebase.database();
+
+// Elements
+const nameCard = document.getElementById("nameCard");
+const appDiv = document.getElementById("app");
+const nameMeInput = document.getElementById("nameMe");
+const nameHimInput = document.getElementById("nameHim");
+const meLabel = document.getElementById("meLabel");
+const himLabel = document.getElementById("himLabel");
+const totalEl = document.getElementById("total");
+const jarFill = document.getElementById("jarFill");
+const bar = document.getElementById("bar");
+const remaining = document.getElementById("remaining");
+const historyList = document.getElementById("history");
+const coin = document.getElementById("coin");
+
+// --- Functions ---
+function saveNames(){
+  const meName = nameMeInput.value.trim();
+  const himName = nameHimInput.value.trim();
+  if(!meName || !himName) return;
+  db.ref("names").set({me:meName,him:himName});
+  nameCard.style.display = "none";
+  appDiv.style.display = "block";
+}
+
+function addMoney(user){
+  const amtInput = document.getElementById(user+"Amt");
+  const amt = Number(amtInput.value);
+  if(!amt || amt <= 0) return;
+  coin.play();
+  db.ref("savings/"+user).transaction(v=>(v||0)+amt);
+  db.ref("history").push({user,amt,time:new Date().toLocaleString()});
+  amtInput.value = "";
+}
+
+function setGoal(){
+  const goalVal = Number(document.getElementById("goalInput").value);
+  if(goalVal <= 0) return;
+  db.ref("goal").set(goalVal);
+  document.getElementById("goalInput").value = "";
+}
+
+function updateGoal(total){
+  db.ref("goal").once("value",g=>{
+    const goal = g.val() || 1;
+    remaining.innerText = Math.max(goal-total,0);
+    bar.style.width = Math.min(total/goal*100,100) + "%";
+    jarFill.style.height = Math.min(total/goal*100,100) + "%";
+  });
+}
+
+// --- Firebase listeners ---
+db.ref("names").on("value",snapshot=>{
+  if(snapshot.exists()){
+    appDiv.style.display = "block";
+    meLabel.innerText = snapshot.val().me + " 💖";
+    himLabel.innerText = snapshot.val().him + " 💙";
+  }
+});
+
+db.ref("savings").on("value",snapshot=>{
+  const m = snapshot.val()?.me || 0;
+  const h = snapshot.val()?.him || 0;
+  totalEl.innerText = m + h;
+  updateGoal(m+h);
+});
+
+db.ref("history").on("child_added",snapshot=>{
+  const h = snapshot.val();
+  const li = document.createElement("li");
+  li.innerText = `${h.time} • ${h.user} ₹${h.amt||0}`;
+  historyList.prepend(li);
+});
+
+// --- Event listeners ---
+document.getElementById("startBtn").addEventListener("click", saveNames);
+document.getElementById("meAddBtn").addEventListener("click", ()=>addMoney('me'));
+document.getElementById("himAddBtn").addEventListener("click", ()=>addMoney('him'));
+document.getElementById("setGoalBtn").addEventListener("click", setGoal);
+
+// --- Reset everything ---
+function resetEverything(){
+  const confirmReset = confirm("Are you sure you want to reset everything? This cannot be undone!");
+  if(!confirmReset) return;
+  db.ref("/").remove().then(()=>{
+    nameCard.style.display = "block";
+    appDiv.style.display = "none";
+    nameMeInput.value = "";
+    nameHimInput.value = "";
+    totalEl.innerText = "0";
+    jarFill.style.height = "0%";
+    bar.style.width = "0%";
+    remaining.innerText = "0";
+    historyList.innerHTML = "";
+    alert("All data has been reset! You can start fresh.");
+  }).catch(err=>{
+    console.error("Reset failed:", err);
+  });
+}
+document.getElementById("resetBtn").addEventListener("click", resetEverything);
+
+</script>
+</body>
+</html>
